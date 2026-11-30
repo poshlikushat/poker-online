@@ -1,0 +1,12 @@
+{
+  "configurations": [
+    {
+      "name": "poker",
+      "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+      "compilerPath": "/opt/homebrew/bin/g++-16",
+      "cppStandard": "c++23",
+      "intelliSenseMode": "gcc-arm64"
+    }
+  ],
+  "version": 4
+}
