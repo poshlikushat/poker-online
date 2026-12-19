@@ -1,5 +1,5 @@
 #pragma once
-#include <poker/Card.hpp>
+#include <poker/card.hpp>
 #include <random>
 #include <vector>
 

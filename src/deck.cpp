@@ -1,4 +1,4 @@
-#include <poker/Deck.hpp>
+#include <poker/deck.hpp>
 #include <algorithm>
 #include <stdexcept>
 
