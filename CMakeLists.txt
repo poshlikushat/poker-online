@@ -30,6 +30,7 @@ FetchContent_MakeAvailable(crow pheval)
 add_library(poker_core
     src/deck.cpp
     src/evaluator.cpp
+    src/player.cpp
 )
 target_include_directories(poker_core PUBLIC include)
 target_link_libraries(poker_core PUBLIC pheval)

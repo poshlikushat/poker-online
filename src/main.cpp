@@ -1,12 +1,19 @@
-#include <crow.h>
-#include <poker/Deck.hpp>
-#include <poker/evaluator.hpp>
+#include <poker/player.hpp>
+#include <poker/errors.hpp>
 #include <iostream>
 
-
 int main() {
-    using poker::Card;
-    int a = poker::evaluate({Card{12,'h'}, Card{11,'h'}, Card{10,'h'}, Card{9,'h'}, Card{8,'h'}});   // роял-флеш
-    int b = poker::evaluate({Card{7,'c'}, Card{7,'d'}, Card{7,'h'}, Card{7,'s'}, Card{0,'c'}});      // каре девяток
-    std::cout << a << " " << b << "\n";
+
+    poker::Player p(1, 100);
+    p.markActed();
+    p.resetForNewStreet();
+    std::cout << p.hasActed() << "\n";                        // 0
+    std::cout << p.pay(150) << " " << p.getStack() << "\n";   // 100 0
+    std::cout << p.isAllin() << p.canAct() << "\n";           // 10
+
+    try {
+        p.pay(-5);
+    } catch (const poker::PokerError& e) {
+        std::cout << (e.code() == poker::ErrorCode::InvalidAmount) << " " << e.what() << "\n";  // 1 ...
+    }
 }

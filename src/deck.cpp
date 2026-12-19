@@ -1,4 +1,5 @@
 #include <poker/deck.hpp>
+#include <poker/errors.hpp>
 #include <algorithm>
 #include <stdexcept>
 
@@ -15,7 +16,7 @@ void Deck::shuffle() {
 }
 
 Card Deck::deal() {
-    if (cards_.empty()) throw std::runtime_error("колода пуста");
+    if (cards_.empty()) throw PokerError(ErrorCode::DeckEmpty, "колода пуста");
     Card c = cards_.back();
     cards_.pop_back();
     return c;
