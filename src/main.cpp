@@ -1,114 +1,174 @@
-#include <poker/game.hpp>
-#include <poker/errors.hpp>
-#include <cstdlib>
+#include <poker/server.hpp>
+
+#include <crow.h>
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+
+#include <charconv>
+#include <chrono>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <future>
 #include <iostream>
-using namespace poker;
-#define CHECK(x) do { if (!(x)) { std::cerr << "FAIL line " << __LINE__ << ": " #x "\n"; std::exit(1); } } while (0)
+#include <iterator>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
 
-static int total(const Game& g) { int t = 0; for (auto& p : g.players()) t += p.getStack(); return t; }
+namespace fs = std::filesystem;
 
-static void playPassive(Game& g) {
-    int guard = 0;
-    while (g.handActive()) {
-        int id = g.currentPlayerId();
-        auto r = g.apply(id, ActionType::Check);
-        if (r != ActionResult::Ok) r = g.apply(id, ActionType::Call);
-        CHECK(r == ActionResult::Ok);
-        CHECK(++guard < 100);
-    }
+namespace {
+
+struct Options {
+    int      port = 18080;
+    int      turnSeconds = 30;
+    fs::path staticDir;
+};
+
+void printUsage() {
+    std::cout << "Использование: server [--port N] [--static КАТАЛОГ] [--turn-seconds N]\n"
+                 "  --port          порт HTTP и WebSocket (по умолчанию 18080)\n"
+                 "  --static        каталог клиента (по умолчанию ./static)\n"
+                 "  --turn-seconds  время на ход в секундах (по умолчанию 30)\n";
 }
 
-int main() {
-    for (int t = 0; t < 200; ++t) {
-        Game g; g.addPlayer(1); g.addPlayer(2);
-        g.startHand();
-        CHECK(g.pot() == 30 && g.currentBet() == 20);
-        playPassive(g);
-        CHECK(g.handFinished() && g.reachedShowdown());
-        CHECK(g.board().size() == 5);
-        CHECK(g.pot() == 40);
-        CHECK(total(g) == 2000);
-        CHECK(!g.winners().empty());
-    }
-    std::cout << "1 ok: heads-up пассивно\n";
+std::optional<int> parseNumber(std::string_view text, int min, int max) {
+    int value = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (ec != std::errc{} || end != text.data() + text.size() || value < min || value > max)
+        return std::nullopt;
+    return value;
+}
 
-    {
-        Game g; g.addPlayer(1); g.addPlayer(2); g.addPlayer(3);
-        g.startHand();
-        int bbId = g.players()[(g.dealerIndex() + 2) % 3].getId();
-        CHECK(g.apply(g.currentPlayerId(), ActionType::Fold) == ActionResult::Ok);
-        CHECK(g.apply(g.currentPlayerId(), ActionType::Fold) == ActionResult::Ok);
-        CHECK(g.handFinished() && !g.reachedShowdown());
-        CHECK(g.winners().size() == 1 && g.winners()[0] == bbId);
-        CHECK(g.pot() == 30 && total(g) == 3000);
-    }
-    std::cout << "2 ok: все сбросили\n";
-
-    {
-        Game g; g.addPlayer(1); g.addPlayer(2);
-        g.startHand();
-        int cur = g.currentPlayerId(), other = (cur == 1) ? 2 : 1;
-        CHECK(g.apply(other, ActionType::Call) == ActionResult::NotYourTurn);
-        CHECK(g.apply(99, ActionType::Call) == ActionResult::UnknownPlayer);
-        CHECK(g.apply(cur, ActionType::Check) == ActionResult::CannotCheck);
-        CHECK(g.apply(cur, ActionType::Raise, 5) == ActionResult::RaiseTooSmall);
-        CHECK(g.apply(cur, ActionType::Raise, 5000) == ActionResult::NotEnoughChips);
-        CHECK(g.pot() == 30);
-        CHECK(g.apply(cur, ActionType::Raise, 40) == ActionResult::Ok);
-        CHECK(g.currentBet() == 60 && g.pot() == 80);
-        CHECK(g.currentPlayerId() == other);
-        CHECK(g.apply(other, ActionType::Call) == ActionResult::Ok);
-        CHECK(g.street() == Street::Flop && g.board().size() == 3 && g.currentBet() == 0);
-        CHECK(g.pot() == 120);
-        CHECK(g.apply(g.currentPlayerId(), ActionType::Call) == ActionResult::NothingToCall);
-    }
-    std::cout << "3 ok: проверки ходов и рейз\n";
-
-    for (int t = 0; t < 200; ++t) {
-        Game g; g.addPlayer(1); g.addPlayer(2); g.addPlayer(3); g.addPlayer(4);
-        g.startHand();
-        int guard = 0;
-        while (g.handActive()) {
-            CHECK(g.apply(g.currentPlayerId(), ActionType::AllIn) == ActionResult::Ok);
-            CHECK(++guard < 20);
-        }
-        CHECK(g.handFinished() && g.board().size() == 5);
-        CHECK(g.pot() == 4000 && total(g) == 4000);
-    }
-    std::cout << "4 ok: all-in\n";
-
-    {
-        Game g; g.addPlayer(1, 1000); g.addPlayer(2, 30);
-        g.startHand();
-        playPassive(g);
-        CHECK(total(g) == 1030);
-        for (int hands = 0; hands < 50; ++hands) {
-            try { g.startHand(); }
-            catch (const PokerError& e) { CHECK(e.code() == ErrorCode::NotEnoughPlayers); break; }
-            int guard = 0;
-            while (g.handActive()) { g.apply(g.currentPlayerId(), ActionType::AllIn); CHECK(++guard < 20); }
-            CHECK(total(g) == 1030);
+std::optional<Options> parseOptions(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; i += 2) {
+        const std::string_view key = argv[i];
+        if (i + 1 >= argc) return std::nullopt;
+        const std::string_view value = argv[i + 1];
+        if (key == "--port") {
+            auto n = parseNumber(value, 1, 65535);
+            if (!n) return std::nullopt;
+            o.port = *n;
+        } else if (key == "--turn-seconds") {
+            auto n = parseNumber(value, 1, 600);
+            if (!n) return std::nullopt;
+            o.turnSeconds = *n;
+        } else if (key == "--static") {
+            o.staticDir = value;
+        } else {
+            return std::nullopt;
         }
     }
-    std::cout << "5 ok: короткий стек и новые раздачи\n";
+    if (o.staticDir.empty())
+        o.staticDir = fs::exists("static/index.html") ? fs::path("static") : fs::path(POKER_STATIC_DIR);
+    return o;
+}
 
-    {
-        Game g; g.addPlayer(1);
-        try { g.startHand(); CHECK(false); } catch (const PokerError& e) { CHECK(e.code() == ErrorCode::NotEnoughPlayers); }
-        try { g.addPlayer(1); CHECK(false); } catch (const PokerError& e) { CHECK(e.code() == ErrorCode::DuplicatePlayer); }
-        g.addPlayer(2); g.startHand();
-        try { g.addPlayer(3); CHECK(false); } catch (const PokerError& e) { CHECK(e.code() == ErrorCode::HandInProgress); }
-        try { g.startHand(); CHECK(false); } catch (const PokerError& e) { CHECK(e.code() == ErrorCode::HandInProgress); }
-        Game h; for (int i = 1; i <= 4; ++i) h.addPlayer(i);
-        try { h.addPlayer(5); CHECK(false); } catch (const PokerError& e) { CHECK(e.code() == ErrorCode::TableFull); }
-    }
-    std::cout << "6 ok: исключения\n";
+std::string_view contentType(const fs::path& file) {
+    const auto ext = file.extension();
+    if (ext == ".html") return "text/html; charset=utf-8";
+    if (ext == ".css")  return "text/css; charset=utf-8";
+    if (ext == ".js")   return "text/javascript; charset=utf-8";
+    if (ext == ".svg")  return "image/svg+xml";
+    return "application/octet-stream";
+}
 
-    {
-        Game g; g.addPlayer(1); g.addPlayer(2); g.addPlayer(3);
-        g.startHand(); int d0 = g.dealerIndex(); playPassive(g);
-        g.startHand(); CHECK(g.dealerIndex() == (d0 + 1) % 3);
+/// Отдаёт файл клиента. Выход за пределы каталога static запрещён.
+crow::response serveFile(const fs::path& root, const std::string& relative) {
+    const fs::path path(relative);
+    if (path.is_absolute() || relative.find('\\') != std::string::npos) return crow::response(404);
+    for (const auto& part : path)
+        if (part == "..") return crow::response(404);
+
+    const fs::path full = root / path;
+    std::error_code ec;
+    if (!fs::is_regular_file(full, ec)) return crow::response(404);
+    std::ifstream in(full, std::ios::binary);
+    if (!in) return crow::response(404);
+
+    crow::response res;
+    res.body.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    res.set_header("Content-Type", std::string(contentType(full)));
+    res.set_header("Cache-Control", "no-cache");
+    return res;
+}
+
+/// Печатает адреса, по которым можно зайти с этой машины и из локальной сети.
+void printAddresses(int port) {
+    std::cout << "Сервер запущен.\n  На этом компьютере:  http://localhost:" << port << '\n';
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) return;
+    for (const ifaddrs* it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET || (it->ifa_flags & IFF_LOOPBACK)) continue;
+        char text[INET_ADDRSTRLEN]{};
+        const auto* address = reinterpret_cast<const sockaddr_in*>(it->ifa_addr);
+        if (inet_ntop(AF_INET, &address->sin_addr, text, sizeof text))
+            std::cout << "  С других устройств:  http://" << text << ':' << port
+                      << "   (" << it->ifa_name << ")\n";
     }
-    std::cout << "7 ok: дилер\n";
-    std::cout << "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ\n";
+    freeifaddrs(list);
+    std::cout << "Остановить: Ctrl+C\n" << std::flush;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const auto options = parseOptions(argc, argv);
+    if (!options) {
+        printUsage();
+        return 1;
+    }
+    if (!fs::exists(options->staticDir / "index.html")) {
+        std::cerr << "Не найден клиент: " << options->staticDir / "index.html" << '\n';
+        return 1;
+    }
+
+    // server объявлен раньше app, значит разрушается позже: обработчики ссылаются на него.
+    poker::Server server{std::chrono::seconds(options->turnSeconds)};
+    crow::SimpleApp app;
+    app.loglevel(crow::LogLevel::Warning);
+    app.websocket_max_payload(4096);
+
+    CROW_WEBSOCKET_ROUTE(app, "/ws")
+        .onmessage([&server](crow::websocket::connection& conn, const std::string& data, bool binary) {
+            server.onMessage(conn, data, binary);
+        })
+        .onclose([&server](crow::websocket::connection& conn, const std::string&, uint16_t) {
+            server.onClose(conn);
+        });
+
+    const fs::path root = options->staticDir;
+    CROW_ROUTE(app, "/")([root] { return serveFile(root, "index.html"); });
+    CROW_ROUTE(app, "/<path>")([root](const std::string& file) { return serveFile(root, file); });
+
+    try {
+        app.bindaddr("0.0.0.0").port(static_cast<std::uint16_t>(options->port)).multithreaded();
+        auto running = app.run_async();
+        app.wait_for_server_start();
+        // Если порт занят, run() завершается сразу: тогда это ошибка запуска.
+        if (running.wait_for(std::chrono::milliseconds(300)) == std::future_status::ready) {
+            running.get();
+            std::cerr << "Не удалось запустить сервер на порту " << options->port
+                      << ": возможно, он занят (выберите другой через --port)\n";
+            server.shutdown();
+            return 1;
+        }
+        printAddresses(options->port);
+        running.get();
+    } catch (const std::exception& e) {
+        std::cerr << "Не удалось запустить сервер на порту " << options->port << ": " << e.what() << '\n';
+        server.shutdown();
+        return 1;
+    }
+    server.shutdown();
+    return 0;
 }

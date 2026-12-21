@@ -73,6 +73,17 @@ public:
      */
     ActionResult apply(int playerId, ActionType action, int raiseBy = 0);
 
+    /**
+     * @brief Сбрасывает карты игрока вне очереди (отключение от сервера).
+     *
+     * Если сейчас ход этого игрока, это обычный Fold. Иначе игрок помечается сбросившим,
+     * очередь хода не меняется; если в раздаче остался один игрок, он забирает банк.
+     * Игрок в all-in решений больше не принимает и остаётся в раздаче.
+     *
+     * @return Ok (в том числе когда делать нечего), HandNotActive или UnknownPlayer.
+     */
+    ActionResult forceFold(int playerId);
+
     /** @return true, пока идут торги (с префлопа до ривера). */
     bool handActive() const;
 

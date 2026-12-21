@@ -125,6 +125,18 @@ ActionResult Game::apply(int playerId, ActionType action, int raiseBy) {
     return ActionResult::Ok;
 }
 
+ActionResult Game::forceFold(int playerId) {
+    if (!handActive()) return ActionResult::HandNotActive;
+    int idx = indexOf(playerId);
+    if (idx < 0) return ActionResult::UnknownPlayer;
+    if (!players_[idx].canAct()) return ActionResult::Ok;   // уже сбросил или в all-in
+    if (idx == current_) return apply(playerId, ActionType::Fold);
+
+    players_[idx].fold();
+    if (countInHand() == 1) finishByFold();
+    return ActionResult::Ok;
+}
+
 bool Game::handActive() const {
     return street_ != Street::Waiting && street_ != Street::Showdown;
 }

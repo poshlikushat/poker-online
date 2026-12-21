@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 280" width="200" height="280">
+  <rect x="2" y="2" width="196" height="276" rx="18" fill="#ffffff" stroke="#b9bec7" stroke-width="3"/>
+  <text x="56" y="92" font-family="Helvetica, Arial, sans-serif" font-size="88" font-weight="700" text-anchor="middle" letter-spacing="-4" fill="#16181d">8</text>
+  <path transform="translate(132 30) scale(0.5)" fill="#16181d" d="M50 6C62 6 71 15 71 27C71 32 69 36 67 39C69 38 72 38 74 38C86 38 95 47 95 59C95 71 86 80 74 80C66 80 59 76 55 69C56 81 60 89 66 95H34C40 89 44 81 45 69C41 76 34 80 26 80C14 80 5 71 5 59C5 47 14 38 26 38C28 38 31 38 33 39C31 36 29 32 29 27C29 15 38 6 50 6Z"/>
+  <path transform="translate(40 130) scale(1.2)" fill="#16181d" d="M50 6C62 6 71 15 71 27C71 32 69 36 67 39C69 38 72 38 74 38C86 38 95 47 95 59C95 71 86 80 74 80C66 80 59 76 55 69C56 81 60 89 66 95H34C40 89 44 81 45 69C41 76 34 80 26 80C14 80 5 71 5 59C5 47 14 38 26 38C28 38 31 38 33 39C31 36 29 32 29 27C29 15 38 6 50 6Z"/>
+</svg>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Покер: Texas Hold'em</title>
+  <link rel="icon" href="cards/back.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Главный экран -->
+  <main id="home" class="screen">
+    <h1>Покер</h1>
+    <p class="subtitle">Texas Hold'em на 2–4 игрока</p>
+    <label for="name">Ваше имя</label>
+    <input id="name" type="text" maxlength="16" placeholder="Игрок" autocomplete="nickname">
+    <button id="create" class="primary">Создать комнату</button>
+    <div class="divider">или</div>
+    <form id="join-form">
+      <input id="code" type="text" inputmode="numeric" maxlength="4" placeholder="Код" autocomplete="off" aria-label="Код комнаты">
+      <button type="submit">Войти по коду</button>
+    </form>
+  </main>
+
+  <!-- Лобби: до первой раздачи -->
+  <main id="lobby" class="screen" hidden>
+    <p class="subtitle">Код комнаты</p>
+    <div id="lobby-code" class="big-code"></div>
+    <p class="hint">Откройте этот же адрес на другом устройстве и введите код</p>
+    <ul id="lobby-players"></ul>
+    <button id="lobby-start" class="primary">Начать раздачу</button>
+    <p id="lobby-hint" class="hint"></p>
+    <button class="leave link">Выйти из комнаты</button>
+  </main>
+
+  <!-- Игровой стол -->
+  <main id="table" class="screen" hidden>
+    <header>
+      <span>Комната <strong id="table-code"></strong></span>
+      <span id="street"></span>
+      <button class="leave link">Выйти</button>
+    </header>
+
+    <section id="opponents"></section>
+
+    <section id="center">
+      <div class="pot">Банк: <strong id="pot">0</strong></div>
+      <div id="board"></div>
+      <div id="status" aria-live="polite"></div>
+      <div id="timer" hidden><div class="track"><div id="timer-bar"></div></div><span id="timer-text"></span></div>
+    </section>
+
+    <section id="result" hidden>
+      <div id="result-text"></div>
+      <button id="next" class="primary">Следующая раздача</button>
+    </section>
+
+    <section id="me">
+      <div id="my-cards"></div>
+      <div id="my-info" class="seat"></div>
+    </section>
+
+    <section id="actions">
+      <div class="raise-row">
+        <label for="raise-amount">Повысить на</label>
+        <input id="raise-amount" type="number" inputmode="numeric" min="20" step="10" value="20">
+      </div>
+      <div class="buttons">
+        <button id="fold" class="danger">Сброс</button>
+        <button id="call" class="primary">Чек</button>
+        <button id="raise">Рейз</button>
+        <button id="allin" class="warn">Ва-банк</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" role="alert" hidden></div>
+  <div id="offline" hidden>Нет связи с сервером, переподключаемся…</div>
+  <script src="app.js"></script>
+</body>
+</html>
