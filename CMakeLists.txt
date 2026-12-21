@@ -31,6 +31,7 @@ add_library(poker_core
     src/deck.cpp
     src/evaluator.cpp
     src/player.cpp
+    src/game.cpp
 )
 target_include_directories(poker_core PUBLIC include)
 target_link_libraries(poker_core PUBLIC pheval)
